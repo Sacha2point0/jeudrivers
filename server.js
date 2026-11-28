@@ -117,6 +117,7 @@ async function api(req, res, url) {
     // Un participant qui revient (rechargement, nouvel onglet) retrouve sa place.
     let joueur = salle.parParticipant.get(l.participant);
     if (!joueur || !salle.joueurs.has(joueur)) joueur = salle.ajouterJoueur(l.prenom, l.participant);
+    majFermeture(salle);
     return json(res, 200, { code: salle.code, joueur, equipe: l.nomEquipe });
   }
 
@@ -156,6 +157,7 @@ async function api(req, res, url) {
 
   switch (action) {
     case 'lancer':
+      if (salle.equipe) await majFermeture(salle); // état de la séquence à jour avant de partir
       salle.lancer(jid);
       salle.diffuser();
       return json(res, 200, { ok: true });
@@ -199,6 +201,23 @@ setInterval(() => {
     salle.tic();
   }
 }, 200);
+
+// Voitures d'équipe : l'animateur peut fermer la séquence dans l'appli ; on ne démarre
+// ni ne relance alors plus. L'état est relu toutes les 10 s et à chaque demande de départ.
+async function majFermeture(salle) {
+  const ouvert = await PERMIS.sequenceOuverte(salle.equipe.appli);
+  if (ouvert === null) return; // appli injoignable : on garde le dernier état connu
+  if (salle.ferme !== !ouvert) {
+    salle.ferme = !ouvert;
+    salle.signaler();
+  }
+}
+setInterval(() => {
+  for (const salle of salles.values()) {
+    const connectes = [...salle.joueurs.values()].some((j) => j.flux.size > 0);
+    if (salle.equipe && connectes) majFermeture(salle);
+  }
+}, 10 * 1000);
 
 // Ménage : une salle sans joueur connecté depuis 2 h est supprimée.
 setInterval(() => {

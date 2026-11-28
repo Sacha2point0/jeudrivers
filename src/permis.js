@@ -90,4 +90,17 @@ async function envoyerScore(appli, equipe, partie) {
   }
 }
 
-module.exports = { signe, verifierJeton, envoyerScore };
+// La séquence « En voiture ! » est-elle ouverte dans l'appli ? true, false, ou null si l'appli ne répond pas.
+async function sequenceOuverte(appli) {
+  if (!appli) return null;
+  try {
+    const res = await fetch(appli + '/api/voiture/etat', { redirect: 'error', signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return null;
+    const d = await res.json();
+    return typeof d.ouvert === 'boolean' ? d.ouvert : null;
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { signe, verifierJeton, envoyerScore, sequenceOuverte };

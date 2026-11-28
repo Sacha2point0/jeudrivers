@@ -64,6 +64,7 @@ input:focus { border-color: var(--bleu); }
 .bouton:disabled { opacity: .45; }
 .bouton-principal { background: var(--corail); color: var(--bleu); }
 .bouton-secondaire { background: var(--bleu-clair); color: var(--bleu); }
+.bouton-retour { background: #fff; color: var(--bleu); border: 2px solid var(--bleu); margin-top: 12px; }
 .lien { background: none; border: 0; font: inherit; color: var(--bleu); text-decoration: underline; opacity: .7; padding: 8px; cursor: pointer; }
 .erreur { margin: 8px 0 0; color: var(--bleu); background: var(--corail-clair); border-radius: 10px; padding: 10px 12px; font-weight: 700; }
 .erreur:empty { display: none; }

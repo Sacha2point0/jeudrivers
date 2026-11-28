@@ -32,6 +32,7 @@ class Salle {
     this.code = code;
     this.equipe = equipe;
     this.parParticipant = new Map(); // participant de l'appli -> id du joueur
+    this.ferme = false; // séquence fermée par l'animateur dans l'appli : plus de départ ni de relance
     this.phase = 'attente';
     this.joueurs = new Map(); // id -> joueur
     this.ordre = []; // ordre d'arrivée des ids
@@ -111,6 +112,7 @@ class Salle {
 
   lancer(id) {
     if (this.phase === 'jeu') return; // déjà relancée par un autre joueur
+    if (this.equipe && this.ferme) throw new Error('L’animateur a clôturé En voiture ! : la voiture reste au garage.');
     // Au départ, l'hôte lance ; après un accident, n'importe qui peut relancer.
     // Dans la voiture d'une équipe du séminaire, n'importe quel membre peut démarrer.
     if (this.phase !== 'fin' && !this.equipe && !this.estHote(id)) throw new Error("Seul l'hôte peut lancer la partie.");
@@ -358,6 +360,7 @@ class Salle {
       }),
       regles: { min: REGLES.joueursMin, max: REGLES.joueursMax },
       equipe: this.equipe ? { nom: this.equipe.nom, retour: this.equipe.appli ? this.equipe.appli + '/espace' : null } : null,
+      ferme: !!(this.equipe && this.ferme),
       evenements: this.evenements
         .filter((e) => !e.pour || e.pour.includes(jid))
         .map(({ num, type, texte }) => ({ num, type, texte })),

@@ -145,8 +145,10 @@
   function rendre(v) {
     vue = v;
     const equipe = !!v.equipe;
+    // Voiture d'équipe : vrai bouton pour revenir à l'appli du séminaire.
     for (const id of ['bouton-quitter', 'bouton-quitter-fin']) {
-      $(id).textContent = equipe ? 'Revenir à mon espace' : 'Quitter la partie';
+      $(id).textContent = equipe ? '← Retour au Permis de manager' : 'Quitter la partie';
+      $(id).className = equipe ? 'bouton bouton-retour' : 'lien';
     }
     traiterEvenements(v.evenements);
     // Retardataire dans la voiture d'une équipe : il attend la fin de la partie en cours.
@@ -175,10 +177,12 @@
       return li;
     }));
     // Voiture d'équipe : n'importe quel membre peut démarrer.
-    const peutLancer = (equipe || v.moi.hote) && !partieEnCours;
+    const peutLancer = (equipe || v.moi.hote) && !partieEnCours && !v.ferme;
     $('bouton-lancer').hidden = !peutLancer;
     $('bouton-lancer').disabled = presents < v.regles.min;
-    if (partieEnCours) {
+    if (v.ferme) {
+      $('attente-message').textContent = 'L’animateur a clôturé En voiture ! Retourne au Permis de manager pour la suite.';
+    } else if (partieEnCours) {
       $('attente-message').textContent = 'Une partie est en cours : tu monteras dans la voiture à la prochaine.';
     } else {
       $('attente-message').textContent = peutLancer
@@ -328,7 +332,10 @@
       ? 'Nouveau record de l’équipage !'
       : (v.record ? `Record de l’équipage : ${v.record.score} pts · essai n° ${v.essais}` : '');
     $('fin-record').classList.toggle('nouveau', !!record);
-    $('fin-message').textContent = 'N’importe qui peut relancer : dites-vous quand vous êtes prêts.';
+    $('bouton-rejouer').hidden = !!v.ferme;
+    $('fin-message').textContent = v.ferme
+      ? 'L’animateur a clôturé En voiture ! Retournez au Permis de manager pour la suite.'
+      : 'N’importe qui peut relancer : dites-vous quand vous êtes prêts.';
   }
 
   // ---------- Événements, chrono, utilitaires ----------
@@ -383,7 +390,13 @@
     return min ? `${min} min ${String(s % 60).padStart(2, '0')}` : `${s} s`;
   }
 
-  const jeton = (location.hash.match(/^#jeton=([\w.-]+)$/) || [])[1];
+  const jetonAdresse = () => (location.hash.match(/^#jeton=([\w.-]+)$/) || [])[1];
+  // Laissez-passer reçu alors que la page du jeu était déjà ouverte : simple changement d'ancre.
+  window.addEventListener('hashchange', () => {
+    const j = jetonAdresse();
+    if (j) entrerAvecJeton(j);
+  });
+  const jeton = jetonAdresse();
   if (jeton) entrerAvecJeton(jeton);
   else connecter();
 })();
