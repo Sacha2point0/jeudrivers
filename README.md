@@ -20,7 +20,11 @@ node tools/simulation.js http://localhost:3000 6 0.9 40
 
 (adresse, nombre de joueurs, taux de réussite, durée en secondes). On peut rejoindre la salle affichée pour regarder.
 
-## Déploiement Hostinger (application Node.js)
+## Déploiement
+
+Production : Render (`https://jeudrivers.onrender.com`), Web Service Starter, région Francfort, build `npm install`, démarrage `node server.js`, redéployé à chaque push sur `main`. L'ancienne configuration Hostinger ci-dessous ne tient pas la charge (limite de connexions par IP) : ne plus l'utiliser pour le séminaire.
+
+### Ancienne configuration Hostinger (application Node.js)
 
 - Dépôt synchronisé : `Sacha2point0/jeudrivers`, branche `main`.
 - Fichier d'entrée : `server.js` ; commande de démarrage : `npm start`.
