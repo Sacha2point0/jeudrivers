@@ -174,7 +174,7 @@ async function api(req, res, url) {
 const serveur = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
-    if (url.pathname === '/sante') return json(res, 200, { ok: true, salles: salles.size, permis: PERMIS.actif() });
+    if (url.pathname === '/sante') return json(res, 200, { ok: true, salles: salles.size, signature: PERMIS.signe() });
     // Catalogue des commandes, pour la page de démonstration /atelier.html
     if (url.pathname === '/api/commandes') {
       return json(res, 200, COMMANDES.map((c) => ({

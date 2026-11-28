@@ -19,7 +19,7 @@ Première étape de l'après-midi, juste après la leçon de code (présentation
 
 ## Étapes
 1. **V1 (13/11/2026)** : salles par code à 4 chiffres, sans lien avec les équipes du séminaire, pour tester le jeu.
-2. **Voitures d'équipe (28/11/2026)** : l'appli PHP (`/voiture`) redirige vers `/#jeton=…`, un laissez-passer signé HMAC-SHA256 (clé partagée `PERMIS_SECRET`, la même que `jeu.secret` de l'appli) avec participant, prénom, équipe, nom d'équipe et adresse de l'appli, valable 12 h (`src/permis.js`). `POST /api/equipe/entrer` place le joueur dans la salle `E{id équipe}` (créée au premier arrivé ; un participant qui revient retrouve sa place). Dans une voiture d'équipe : n'importe quel membre démarre, un retardataire attend la partie suivante, « Revenir à mon espace » ramène à l'appli. À chaque fin de route, le jeu envoie `{t, score, niveau, distance, ts}` signé (en-tête `X-Signature`) à `{appli}/api/voiture/score` ; l'appli garde le meilleur essai (409 si la séquence est fermée). Le mode salle par code reste disponible pour les tests.
+2. **Voitures d'équipe (28/11/2026)** : l'appli PHP (`/voiture`) redirige vers `/#jeton=…`, un laissez-passer (signature HMAC-SHA256 facultative : clé `PERMIS_SECRET` = `jeu.secret` de l'appli, des deux côtés ou nulle part ; Sacha y a renoncé le 28/11/2026, pas d'enjeu de triche) avec participant, prénom, équipe, nom d'équipe et adresse de l'appli, valable 12 h (`src/permis.js`). `POST /api/equipe/entrer` place le joueur dans la salle `E{id équipe}` (créée au premier arrivé ; un participant qui revient retrouve sa place). Dans une voiture d'équipe : n'importe quel membre démarre, un retardataire attend la partie suivante, « Revenir à mon espace » ramène à l'appli. À chaque fin de route, le jeu envoie `{t, score, niveau, distance, ts}` (signé par l'en-tête `X-Signature` si la clé existe) à `{appli}/api/voiture/score` ; l'appli garde le meilleur essai (409 si la séquence est fermée). Le mode salle par code reste disponible pour les tests.
 
 ## Tests
 ```bash
@@ -27,4 +27,4 @@ npm start                                         # http://localhost:3000
 node tools/simulation.js http://localhost:3000 6 0.9 40   # robots
 JETONS=jeton1,jeton2 node tools/simulation.js http://localhost:3000 2 1 20   # robots dans une voiture d'équipe
 ```
-Test avec l'appli : `php -S localhost:8000 …` dans driversmanagers avec `jeu.url` = `http://localhost:3100` et la même clé, et `PORT=3100 PERMIS_SECRET=… npm start` ici.
+Test avec l'appli : `php -S localhost:8000 …` dans driversmanagers avec `jeu.url` = `http://localhost:3100` (et la même clé si on en met une), et `PORT=3100 npm start` ici.

@@ -26,7 +26,7 @@ node tools/simulation.js http://localhost:3000 6 0.9 40
 - Fichier d'entrée : `server.js` ; commande de démarrage : `npm start`.
 - Node.js 18 ou plus. Aucune dépendance (`npm install` ne télécharge rien).
 - Le port est fourni par Hostinger via la variable `PORT` (3000 par défaut).
-- Variable d'environnement `PERMIS_SECRET` : clé partagée avec l'appli du séminaire (même valeur que `jeu.secret` dans son `config/config.php`). Sans elle, seul le mode « salle par code » fonctionne. `/sante` indique `"permis": true` quand elle est présente.
+- Aucune variable obligatoire. Facultatif : `PERMIS_SECRET`, clé partagée avec l'appli du séminaire (même valeur que `jeu.secret` dans son `config/config.php`) pour signer laissez-passer et scores ; à mettre des deux côtés ou nulle part. `/sante` indique `"signature": true` quand elle est présente.
 - Facultatif : `PERMIS_URL` (adresse de l'appli, ex. `https://satom.worklab.fr`) pour imposer l'adresse où envoyer les scores.
 - Vérification : `https://<domaine>/sante` doit répondre `{"ok":true,...}`.
 

@@ -3,11 +3,14 @@
 /*
  * Lien avec l'appli « Le permis de manager » (PHP, dépôt driversmanagers).
  *
- * L'appli remet à chaque participant un laissez-passer signé (HMAC-SHA256 avec
- * la clé partagée PERMIS_SECRET) : prénom, équipe, adresse de l'appli. Le jeu le
- * vérifie et place le participant dans la voiture de son équipe.
- * À la fin de chaque partie d'équipe, le jeu renvoie le score à l'appli, signé
- * avec la même clé ; l'appli garde le meilleur essai.
+ * L'appli remet à chaque participant un laissez-passer : prénom, équipe, adresse
+ * de l'appli. Le jeu place le participant dans la voiture de son équipe.
+ * À la fin de chaque partie d'équipe, le jeu renvoie le score à l'appli ; l'appli
+ * garde le meilleur essai.
+ *
+ * Clé partagée facultative (PERMIS_SECRET = jeu.secret de l'appli) : Sacha y a
+ * renoncé le 28/11/2026 (pas d'enjeu de triche). Renseignée des deux côtés, elle
+ * fait signer et vérifier laissez-passer et scores (HMAC-SHA256).
  */
 const crypto = require('crypto');
 
@@ -15,7 +18,7 @@ const SECRET = process.env.PERMIS_SECRET || '';
 // Facultatif : adresse de l'appli imposée (sinon celle indiquée dans le laissez-passer).
 const URL_APPLI = (process.env.PERMIS_URL || '').replace(/\/+$/, '');
 
-function actif() {
+function signe() {
   return SECRET.length > 0;
 }
 
@@ -25,14 +28,15 @@ function b64url(buf) {
 
 // Renvoie le contenu du laissez-passer, ou lève une erreur lisible.
 function verifierJeton(jeton) {
-  if (!actif()) throw new Error('Le jeu n’est pas relié à l’application du séminaire.');
   const [charge, signature] = String(jeton || '').split('.');
-  if (!charge || !signature) throw new Error('Laissez-passer illisible : repasse par l’application du séminaire.');
-  const attendue = b64url(crypto.createHmac('sha256', SECRET).update(charge).digest());
-  const a = Buffer.from(signature);
-  const b = Buffer.from(attendue);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    throw new Error('Laissez-passer refusé : repasse par l’application du séminaire.');
+  if (!charge) throw new Error('Laissez-passer illisible : repasse par l’application du séminaire.');
+  if (signe()) {
+    const attendue = b64url(crypto.createHmac('sha256', SECRET).update(charge).digest());
+    const a = Buffer.from(signature || '');
+    const b = Buffer.from(attendue);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      throw new Error('Laissez-passer refusé : repasse par l’application du séminaire.');
+    }
   }
   let d;
   try {
@@ -54,7 +58,7 @@ function verifierJeton(jeton) {
 
 // Envoie le résultat d'une partie terminée. Les erreurs sont journalisées, jamais bloquantes.
 async function envoyerScore(appli, equipe, partie) {
-  if (!actif() || !appli) return;
+  if (!appli) return;
   const corps = JSON.stringify({
     t: equipe,
     score: partie.score,
@@ -62,12 +66,13 @@ async function envoyerScore(appli, equipe, partie) {
     distance: Math.round(partie.distance),
     ts: Math.floor(Date.now() / 1000),
   });
-  const signature = crypto.createHmac('sha256', SECRET).update(corps).digest('hex');
+  const entetes = { 'Content-Type': 'application/json' };
+  if (signe()) entetes['X-Signature'] = crypto.createHmac('sha256', SECRET).update(corps).digest('hex');
   for (let essai = 1; essai <= 3; essai++) {
     try {
       const res = await fetch(appli + '/api/voiture/score', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Signature': signature },
+        headers: entetes,
         body: corps,
         redirect: 'error',
         signal: AbortSignal.timeout(8000),
@@ -85,4 +90,4 @@ async function envoyerScore(appli, equipe, partie) {
   }
 }
 
-module.exports = { actif, verifierJeton, envoyerScore };
+module.exports = { signe, verifierJeton, envoyerScore };
