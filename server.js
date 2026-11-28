@@ -65,6 +65,17 @@ function nettoyerNom(nom) {
   return n;
 }
 
+// Le CDN d'Hostinger fait garder JS et CSS 7 jours par les navigateurs : les pages HTML
+// (jamais mises en cache) appellent ces fichiers avec ?v=<empreinte de leur contenu>,
+// si bien qu'une nouvelle version est chargée dès le déploiement.
+const VERSIONS = {};
+for (const f of ['style.css', 'widgets.js', 'app.js']) {
+  VERSIONS[f] = require('crypto').createHash('sha1').update(fs.readFileSync(path.join(PUBLIC, f))).digest('hex').slice(0, 10);
+}
+function versionner(html) {
+  return html.replace(/(src|href)="\/(style\.css|widgets\.js|app\.js)"/g, (m, attr, f) => `${attr}="/${f}?v=${VERSIONS[f]}"`);
+}
+
 function servirFichier(req, res, chemin) {
   const fichier = path.normalize(path.join(PUBLIC, chemin));
   if (!fichier.startsWith(PUBLIC)) return json(res, 403, { erreur: 'Interdit.' });
@@ -74,11 +85,12 @@ function servirFichier(req, res, chemin) {
       if (path.extname(chemin)) return json(res, 404, { erreur: 'Introuvable.' });
       return servirFichier(req, res, '/index.html');
     }
+    const html = path.extname(fichier) === '.html';
     res.writeHead(200, {
       'Content-Type': TYPES[path.extname(fichier)] || 'application/octet-stream',
       'Cache-Control': 'no-cache',
     });
-    res.end(contenu);
+    res.end(html ? versionner(contenu.toString('utf8')) : contenu);
   });
 }
 

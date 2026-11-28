@@ -142,13 +142,20 @@
 
   // ---------- Rendu ----------
 
+  // Flèche de retour (demi-tour vers la gauche), dans le bouton qui ramène à l'appli du séminaire.
+  const ICONE_RETOUR = '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M8 4 L3 9 L8 14" fill="none" stroke="#1226AA" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.5 9 H14 A5.5 5.5 0 0 1 14 20 H9" fill="none" stroke="#1226AA" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
   function rendre(v) {
     vue = v;
     const equipe = !!v.equipe;
     // Voiture d'équipe : vrai bouton pour revenir à l'appli du séminaire.
     for (const id of ['bouton-quitter', 'bouton-quitter-fin']) {
-      $(id).textContent = equipe ? '← Retour au Permis de manager' : 'Quitter la partie';
+      const libelle = equipe ? 'retour' : 'quitter';
+      if ($(id).dataset.libelle === libelle) continue;
+      $(id).dataset.libelle = libelle;
       $(id).className = equipe ? 'bouton bouton-retour' : 'lien';
+      if (equipe) $(id).innerHTML = ICONE_RETOUR + '<span>Retour au Permis de manager</span>';
+      else $(id).textContent = 'Quitter la partie';
     }
     traiterEvenements(v.evenements);
     // Retardataire dans la voiture d'une équipe : il attend la fin de la partie en cours.
