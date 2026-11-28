@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const { Salle } = require('./src/salle');
 const COMMANDES = require('./content/commandes');
+const PERMIS = require('./src/permis');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -102,6 +103,23 @@ async function api(req, res, url) {
   const code = morceaux[2];
   const action = morceaux[3];
 
+  // Entrer dans la voiture de son équipe avec le laissez-passer de l'appli du séminaire.
+  if (req.method === 'POST' && url.pathname === '/api/equipe/entrer') {
+    const corps = await lireCorps(req);
+    const l = PERMIS.verifierJeton(corps.jeton);
+    const code = 'E' + l.equipe;
+    let salle = salles.get(code);
+    if (!salle) {
+      salle = new Salle(code, { id: l.equipe, nom: l.nomEquipe, appli: l.appli });
+      salles.set(code, salle);
+    }
+    salle.equipe.nom = l.nomEquipe; // l'équipe a pu changer de nom entre-temps
+    // Un participant qui revient (rechargement, nouvel onglet) retrouve sa place.
+    let joueur = salle.parParticipant.get(l.participant);
+    if (!joueur || !salle.joueurs.has(joueur)) joueur = salle.ajouterJoueur(l.prenom, l.participant);
+    return json(res, 200, { code: salle.code, joueur, equipe: l.nomEquipe });
+  }
+
   // Créer une salle
   if (req.method === 'POST' && morceaux.length === 2 && morceaux[1] === 'salles') {
     const corps = await lireCorps(req);
@@ -156,7 +174,7 @@ async function api(req, res, url) {
 const serveur = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
-    if (url.pathname === '/sante') return json(res, 200, { ok: true, salles: salles.size });
+    if (url.pathname === '/sante') return json(res, 200, { ok: true, salles: salles.size, permis: PERMIS.actif() });
     // Catalogue des commandes, pour la page de démonstration /atelier.html
     if (url.pathname === '/api/commandes') {
       return json(res, 200, COMMANDES.map((c) => ({

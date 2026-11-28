@@ -8,6 +8,11 @@
  *
  * Chaque robot lit sa consigne, retrouve qui a la commande concernée et le fait
  * agir après un délai, sauf dans (1 - taux) des cas, pour provoquer des accidents.
+ *
+ * Voiture d'équipe du séminaire : passer les laissez-passer de l'appli (un par robot)
+ * dans JETONS, séparés par des virgules. Après la durée, les robots arrêtent de
+ * jouer jusqu'à la fin de la route (le score part alors vers l'appli).
+ *   JETONS=jeton1,jeton2 node tools/simulation.js http://localhost:3000 2 1 20
  */
 const COMMANDES = require('../content/commandes');
 
@@ -52,10 +57,23 @@ async function ecouter(robot, code) {
 }
 
 async function principal() {
-  const hote = await post('/api/salles', { nom: 'Robot 1' });
-  const code = hote.code;
-  const robots = [{ nom: 'Robot 1', joueur: hote.joueur }];
-  for (let i = 2; i <= NB; i++) {
+  const jetons = (process.env.JETONS || '').split(',').filter(Boolean);
+  let code;
+  let hote;
+  const robots = [];
+  if (jetons.length) {
+    for (const [i, jeton] of jetons.entries()) {
+      const r = await post('/api/equipe/entrer', { jeton });
+      code = r.code;
+      robots.push({ nom: `Robot ${i + 1}`, joueur: r.joueur });
+    }
+    hote = robots[robots.length - 1]; // n'importe quel membre peut démarrer
+  } else {
+    hote = await post('/api/salles', { nom: 'Robot 1' });
+    code = hote.code;
+    robots.push({ nom: 'Robot 1', joueur: hote.joueur });
+  }
+  for (let i = robots.length + 1; i <= NB; i++) {
     const r = await post(`/api/salles/${code}/rejoindre`, { nom: `Robot ${i}` });
     robots.push({ nom: `Robot ${i}`, joueur: r.joueur });
   }
@@ -70,7 +88,8 @@ async function principal() {
 
   const debut = Date.now();
   let dernierAffichage = 0;
-  while (Date.now() - debut < DUREE) {
+  const finJetons = jetons.length ? DUREE + 120000 : DUREE;
+  while (Date.now() - debut < finJetons) {
     await new Promise((ok) => setTimeout(ok, 100));
     for (const r of robots) {
       const c = r.vue && r.vue.consigne;
@@ -81,7 +100,7 @@ async function principal() {
       const proprietaire = robots.find((x) => x.vue && (x.vue.commandes || []).some((k) => k.id === cible.commande));
       if (!proprietaire) { console.log('Personne n’a la commande', cible.commande); continue; }
       if (proprietaire === r) console.log('ERREUR : consigne reçue pour sa propre commande', cible.commande);
-      if (Math.random() > TAUX) continue; // on « oublie » : accident attendu
+      if (Math.random() > TAUX || Date.now() - debut > DUREE) continue; // on « oublie » : accident attendu
       setTimeout(() => {
         post(`/api/salles/${code}/action`, { joueur: proprietaire.joueur, ...cible }).catch((e) => console.log('Action refusée :', e.message));
       }, 500 + Math.random() * 2500);

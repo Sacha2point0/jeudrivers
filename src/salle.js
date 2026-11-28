@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const COMMANDES = require('../content/commandes');
 const REGLES = require('../content/regles');
+const PERMIS = require('./permis');
 
 const PAR_ID = new Map(COMMANDES.map((c) => [c.id, c]));
 const DELAI_HORS_LIGNE = 8000; // au-delà, un joueur déconnecté est mis de côté
@@ -26,8 +27,11 @@ function melanger(liste) {
  * Le serveur fait foi : chrono, réussites, accidents et vies sont calculés ici.
  */
 class Salle {
-  constructor(code) {
+  // equipe (facultatif) : { id, nom, appli } pour la voiture d'une équipe du séminaire.
+  constructor(code, equipe = null) {
     this.code = code;
+    this.equipe = equipe;
+    this.parParticipant = new Map(); // participant de l'appli -> id du joueur
     this.phase = 'attente';
     this.joueurs = new Map(); // id -> joueur
     this.ordre = []; // ordre d'arrivée des ids
@@ -44,13 +48,15 @@ class Salle {
 
   // ---------- Joueurs ----------
 
-  ajouterJoueur(nom) {
-    if (this.phase === 'jeu') throw new Error('La partie a déjà commencé.');
+  ajouterJoueur(nom, participant = null) {
+    // Voiture d'équipe : un retardataire peut entrer pendant une partie ; il montera à la suivante.
+    if (this.phase === 'jeu' && !this.equipe) throw new Error('La partie a déjà commencé.');
     if (this.joueurs.size >= REGLES.joueursMax) throw new Error(`L'équipage est complet (${REGLES.joueursMax} joueurs).`);
     const id = crypto.randomUUID();
     this.joueurs.set(id, { id, nom, flux: new Set(), horsLigneDepuis: Date.now() });
     this.ordre.push(id);
     if (!this.hoteId) this.hoteId = id;
+    if (participant) this.parParticipant.set(participant, id);
     this.signaler();
     return id;
   }
@@ -59,6 +65,7 @@ class Salle {
     if (this.phase === 'jeu' || !this.joueurs.has(id)) return;
     for (const res of this.joueurs.get(id).flux) res.end();
     this.joueurs.delete(id);
+    for (const [part, jid] of this.parParticipant) if (jid === id) this.parParticipant.delete(part);
     this.ordre = this.ordre.filter((x) => x !== id);
     if (this.hoteId === id) this.hoteId = this.ordre[0] || null;
     this.signaler();
@@ -105,7 +112,8 @@ class Salle {
   lancer(id) {
     if (this.phase === 'jeu') return; // déjà relancée par un autre joueur
     // Au départ, l'hôte lance ; après un accident, n'importe qui peut relancer.
-    if (this.phase !== 'fin' && !this.estHote(id)) throw new Error("Seul l'hôte peut lancer la partie.");
+    // Dans la voiture d'une équipe du séminaire, n'importe quel membre peut démarrer.
+    if (this.phase !== 'fin' && !this.equipe && !this.estHote(id)) throw new Error("Seul l'hôte peut lancer la partie.");
     const presents = this.ordre.filter((x) => this.enLigne(this.joueurs.get(x)));
     if (presents.length < REGLES.joueursMin) throw new Error(`Il faut au moins ${REGLES.joueursMin} joueurs connectés.`);
 
@@ -238,6 +246,7 @@ class Salle {
       p.record = !this.record || p.score > this.record.score;
       if (p.record) this.record = { score: p.score, distance: Math.round(p.distance) };
       this.essais += 1;
+      if (this.equipe) PERMIS.envoyerScore(this.equipe.appli, this.equipe.id, p);
       return;
     }
     for (const jid of p.joueurs) {
@@ -348,6 +357,7 @@ class Salle {
         return { nom: j.nom, hote: id === this.hoteId, enLigne: this.enLigne(j, maintenant), moi: id === jid };
       }),
       regles: { min: REGLES.joueursMin, max: REGLES.joueursMax },
+      equipe: this.equipe ? { nom: this.equipe.nom, retour: this.equipe.appli ? this.equipe.appli + '/espace' : null } : null,
       evenements: this.evenements
         .filter((e) => !e.pour || e.pour.includes(jid))
         .map(({ num, type, texte }) => ({ num, type, texte })),

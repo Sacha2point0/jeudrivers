@@ -72,6 +72,25 @@
     }
   });
 
+  // ---------- Entrée par l'application du séminaire ----------
+  // L'appli « Le permis de manager » ouvre le jeu avec un laissez-passer signé
+  // (#jeton=…) : le joueur arrive directement dans la voiture de son équipe.
+
+  async function entrerAvecJeton(jeton) {
+    history.replaceState(null, '', '/');
+    afficher('attente');
+    $('attente-surtitre').textContent = 'Connexion à la voiture de ton équipe…';
+    $('attente-code').textContent = '';
+    try {
+      const r = await appel('/api/equipe/entrer', { jeton });
+      ecrireSession({ code: r.code, joueur: r.joueur });
+      history.replaceState(null, '', '/' + r.code);
+      connecter();
+    } catch (err) {
+      quitterLocalement(err.message);
+    }
+  }
+
   // ---------- Connexion temps réel ----------
 
   function connecter() {
@@ -105,8 +124,10 @@
   }
 
   async function quitter() {
+    const retour = vue && vue.equipe && vue.equipe.retour;
     if (session) await appel(`/api/salles/${session.code}/quitter`, { joueur: session.joueur }).catch(() => {});
     quitterLocalement();
+    if (retour) location.href = retour; // voiture d'équipe : retour à « Mon espace »
   }
   $('bouton-quitter').addEventListener('click', quitter);
   $('bouton-quitter-fin').addEventListener('click', quitter);
@@ -123,31 +144,47 @@
 
   function rendre(v) {
     vue = v;
+    const equipe = !!v.equipe;
+    for (const id of ['bouton-quitter', 'bouton-quitter-fin']) {
+      $(id).textContent = equipe ? 'Revenir à mon espace' : 'Quitter la partie';
+    }
     traiterEvenements(v.evenements);
-    if (v.phase === 'attente') rendreAttente(v);
+    // Retardataire dans la voiture d'une équipe : il attend la fin de la partie en cours.
+    if (v.phase === 'jeu' && v.partie && !v.partie.joue) rendreAttente(v, true);
+    else if (v.phase === 'attente') rendreAttente(v);
     else if (v.phase === 'jeu') rendreJeu(v);
     else rendreFin(v);
   }
 
-  function rendreAttente(v) {
+  function rendreAttente(v, partieEnCours = false) {
     afficher('attente');
     signatureCommandes = '';
-    $('attente-code').textContent = v.code;
-    $('attente-adresse').textContent = location.host;
+    const equipe = !!v.equipe;
+    $('attente-surtitre').textContent = equipe ? 'La voiture de l’équipe' : 'Code de la partie';
+    $('attente-code').textContent = equipe ? v.equipe.nom : v.code;
+    $('attente-code').classList.toggle('nom-equipe', equipe);
+    if (equipe) $('attente-aide').textContent = 'Tes coéquipiers montent à bord depuis l’application du séminaire.';
+    else $('attente-adresse').textContent = location.host;
     const presents = v.joueurs.filter((j) => j.enLigne).length;
     $('attente-compte').textContent = `${v.joueurs.length} / ${v.regles.max}`;
     $('attente-joueurs').replaceChildren(...v.joueurs.map((j) => {
       const li = document.createElement('li');
-      li.textContent = j.nom + (j.hote ? ' · hôte' : '') + (j.moi ? ' (toi)' : '');
+      li.textContent = j.nom + (j.hote && !equipe ? ' · hôte' : '') + (j.moi ? ' (toi)' : '');
       if (j.moi) li.classList.add('moi');
       if (!j.enLigne) li.classList.add('absent');
       return li;
     }));
-    $('bouton-lancer').hidden = !v.moi.hote;
+    // Voiture d'équipe : n'importe quel membre peut démarrer.
+    const peutLancer = (equipe || v.moi.hote) && !partieEnCours;
+    $('bouton-lancer').hidden = !peutLancer;
     $('bouton-lancer').disabled = presents < v.regles.min;
-    $('attente-message').textContent = v.moi.hote
-      ? (presents < v.regles.min ? `Il faut au moins ${v.regles.min} joueurs pour partir.` : 'Tout le monde est là ? Démarre quand vous êtes prêts.')
-      : 'L’hôte va démarrer la voiture…';
+    if (partieEnCours) {
+      $('attente-message').textContent = 'Une partie est en cours : tu monteras dans la voiture à la prochaine.';
+    } else {
+      $('attente-message').textContent = peutLancer
+        ? (presents < v.regles.min ? `Il faut au moins ${v.regles.min} joueurs pour partir.` : 'Tout le monde est là ? Démarrez quand vous êtes prêts.')
+        : 'L’hôte va démarrer la voiture…';
+    }
   }
 
   function rendreJeu(v) {
@@ -346,5 +383,7 @@
     return min ? `${min} min ${String(s % 60).padStart(2, '0')}` : `${s} s`;
   }
 
-  connecter();
+  const jeton = (location.hash.match(/^#jeton=([\w.-]+)$/) || [])[1];
+  if (jeton) entrerAvecJeton(jeton);
+  else connecter();
 })();
